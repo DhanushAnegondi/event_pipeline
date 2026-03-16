@@ -1,0 +1,39 @@
+version: 2
+
+sources:
+  - name: raw
+    database: ANALYTICS_DB
+    schema: RAW_SCHEMA
+    tables:
+      - name: RAW_EVENTS
+      - name: RAW_ORDERS
+      - name: RAW_USERS
+
+models:
+  - name: stg_events
+    description: "Staging model for raw events. Extracts fields from the variant column."
+    columns:
+      - name: event_id
+        tests:
+          - unique
+          - not_null
+      - name: event_type
+        tests:
+          - accepted_values:
+              values: ['page_view', 'add_to_cart', 'checkout', 'purchase']
+
+  - name: stg_orders
+    description: "Staging model for orders"
+    columns:
+      - name: order_id
+        tests:
+          - unique
+          - not_null
+
+  - name: stg_users
+    description: "Staging model for users"
+    columns:
+      - name: user_id
+        tests:
+          - unique
+          - not_null

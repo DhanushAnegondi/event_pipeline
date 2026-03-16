@@ -1,0 +1,43 @@
+version: 2
+
+models:
+  - name: dim_users
+    description: "Dimension table for users."
+    columns:
+      - name: user_id
+        tests:
+          - unique
+          - not_null
+
+  - name: dim_date
+    description: "Date dimension."
+    columns:
+      - name: date_day
+        tests:
+          - unique
+          - not_null
+
+  - name: fact_events
+    description: "Fact table for user events."
+    columns:
+      - name: event_id
+        tests:
+          - unique
+          - not_null
+      - name: user_id
+        tests:
+          - not_null
+
+  - name: fact_orders
+    description: "Fact table for successful and refunded orders."
+    columns:
+      - name: order_id
+        tests:
+          - unique
+          - not_null
+      - name: user_id
+        tests:
+          - not_null
+          - relationships:
+              to: ref('dim_users')
+              field: user_id
