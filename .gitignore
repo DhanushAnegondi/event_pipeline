@@ -10,3 +10,4 @@ airflow/simple_auth_manager_passwords.json.generated
 dbt_project/target/
 dbt_project/dbt_packages/
 mock_data/
+.worktrees/
