@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Event Pipeline — Demo</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    /* ── Reset & Base ── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg:        #0F172A;
+      --surface:   #1E293B;
+      --border:    rgba(255,255,255,0.08);
+      --border-h:  #3B82F6;
+      --accent:    #3B82F6;
+      --highlight: #F59E0B;
+      --text:      #F8FAFC;
+      --muted:     #94A3B8;
+    }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      min-height: 100vh;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    a:focus-visible, button:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    /* ── Layout ── */
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 0 1.5rem;
+    }
+    section { padding: 5rem 0; }
+    section + section { border-top: 1px solid var(--border); }
+
+    /* ── Status Pill ── */
+    #status-pill {
+      position: fixed;
+      top: 1rem;
+      right: 1.5rem;
+      z-index: 50;
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 0.3rem 0.75rem;
+      font-size: 0.75rem;
+      font-weight: 500;
+      color: var(--muted);
+      transition: color 150ms ease, border-color 150ms ease;
+    }
+    #status-pill.live { color: #4ADE80; border-color: rgba(74,222,128,0.3); }
+    #status-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+    #status-pill.live #status-dot { animation: pulse-dot 2s infinite; }
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: 0.4; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #status-pill.live #status-dot { animation: none; }
+    }
+
+    /* ── Hero ── */
+    #hero {
+      padding: 7rem 0 5rem;
+      text-align: center;
+    }
+    #hero h1 {
+      font-size: clamp(1.75rem, 5vw, 2.75rem);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin-bottom: 1rem;
+      line-height: 1.2;
+    }
+    #hero h1 span { color: var(--accent); }
+    #hero p {
+      font-size: 1.1rem;
+      color: var(--muted);
+      max-width: 55ch;
+      margin: 0 auto 2rem;
+    }
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 0.5rem;
+    }
+    .badge {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.3rem 0.75rem;
+      font-size: 0.8rem;
+      font-weight: 500;
+      color: var(--highlight);
+    }
+
+    /* ── Section headings ── */
+    .section-label {
+      font-size: 0.75rem;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 0.5rem;
+    }
+    .section-title {
+      font-size: 1.5rem;
+      font-weight: 700;
+      margin-bottom: 0.5rem;
+    }
+    .section-desc {
+      color: var(--muted);
+      max-width: 60ch;
+      margin-bottom: 2.5rem;
+    }
+
+    /* ── Pipeline Diagram ── */
+    .pipeline {
+      display: flex;
+      align-items: center;
+      gap: 0;
+      overflow-x: auto;
+      padding-bottom: 0.5rem;
+    }
+    .stage {
+      flex: 1;
+      min-width: 140px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1.25rem 1rem;
+      text-align: center;
+      cursor: default;
+      transition: border-color 150ms ease, box-shadow 150ms ease;
+    }
+    .stage:hover {
+      border-color: var(--border-h);
+      box-shadow: 0 4px 24px rgba(59,130,246,0.15);
+    }
+    .stage-icon {
+      width: 36px; height: 36px;
+      margin: 0 auto 0.6rem;
+      color: var(--accent);
+    }
+    .stage-name {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 0.2rem;
+    }
+    .stage-detail {
+      font-size: 0.7rem;
+      color: var(--muted);
+    }
+
+    /* Arrow between stages */
+    .arrow {
+      flex-shrink: 0;
+      width: 40px; height: 24px;
+    }
+    .arrow-line {
+      stroke: var(--accent);
+      stroke-width: 1.5;
+      fill: none;
+      stroke-dasharray: 60;
+      stroke-dashoffset: 60;
+      animation: flow 2s linear infinite;
+    }
+    @keyframes flow {
+      to { stroke-dashoffset: 0; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .arrow-line { animation: none; stroke-dashoffset: 0; }
+    }
+
+    /* Responsive pipeline: vertical on mobile */
+    @media (max-width: 767px) {
+      .pipeline { flex-direction: column; align-items: stretch; }
+      .arrow { width: 24px; height: 32px; margin: 0 auto; transform: rotate(90deg); }
+    }
+
+    /* ── KPI Dashboard ── */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 1.5rem;
+    }
+    @media (max-width: 1023px) {
+      .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 767px) {
+      .kpi-grid { grid-template-columns: 1fr; }
+    }
+    .chart-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1.5rem;
+      transition: border-color 150ms ease, box-shadow 150ms ease;
+      min-height: 280px;
+      display: flex;
+      flex-direction: column;
+    }
+    .chart-card:hover {
+      border-color: var(--border-h);
+      box-shadow: 0 4px 24px rgba(59,130,246,0.15);
+    }
+    .chart-title {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 1rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+    .chart-wrap {
+      flex: 1;
+      position: relative;
+      min-height: 180px;
+    }
+
+    /* Shimmer skeleton */
+    .skeleton-bars {
+      display: flex;
+      align-items: flex-end;
+      gap: 8px;
+      height: 160px;
+      padding-top: 1rem;
+    }
+    .skeleton-bar {
+      flex: 1;
+      border-radius: 4px 4px 0 0;
+      background: linear-gradient(90deg, rgba(255,255,255,0.06) 25%, rgba(255,255,255,0.1) 50%, rgba(255,255,255,0.06) 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.5s infinite;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .skeleton-bar { animation: none; background: rgba(255,255,255,0.06); }
+    }
+    @keyframes shimmer {
+      0%   { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
+    /* Offline overlay */
+    .offline-overlay {
+      position: absolute;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(15,23,42,0.75);
+      border-radius: 6px;
+      font-size: 0.8rem;
+      color: var(--muted);
+      text-align: center;
+      padding: 1rem;
+      z-index: 20;
+    }
+    .offline-overlay.show { display: flex; }
+    .chart-wrap.blurred canvas { filter: blur(4px); }
+
+    /* Message state */
+    .chart-message {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      height: 160px;
+      font-size: 0.8rem;
+      color: var(--muted);
+      text-align: center;
+      padding: 1rem;
+      line-height: 1.5;
+    }
+    .chart-message.show { display: flex; }
+
+    /* ── How to Run ── */
+    pre {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1.25rem 1.5rem;
+      overflow-x: auto;
+      font-family: 'Courier New', monospace;
+      font-size: 0.85rem;
+      line-height: 1.8;
+      color: var(--muted);
+    }
+    .comment { color: #475569; }
+    .cmd     { color: var(--text); }
+
+    /* ── Footer ── */
+    footer {
+      padding: 2.5rem 0;
+      border-top: 1px solid var(--border);
+      text-align: center;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    footer a { color: var(--muted); }
+    footer a:hover { color: var(--text); text-decoration: underline; }
+  </style>
+</head>
+<body>
+
+  <!-- Connection Status Pill -->
+  <div id="status-pill" role="status" aria-live="polite">
+    <span id="status-dot"></span>
+    <span id="status-text">Connecting…</span>
+  </div>
+
+  <!-- ══ HERO ══════════════════════════════════════════════════════════ -->
+  <section id="hero">
+    <div class="container">
+      <h1>Event <span>Pipeline</span></h1>
+      <p>An end-to-end analytics platform — raw events ingested through Airflow, transformed via dbt into a star schema, served as live business KPIs.</p>
+      <div class="badges">
+        <span class="badge">Python</span>
+        <span class="badge">Apache Airflow</span>
+        <span class="badge">dbt</span>
+        <span class="badge">Snowflake</span>
+        <span class="badge">FastAPI</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══ PIPELINE ARCHITECTURE ═════════════════════════════════════════ -->
+  <section id="architecture">
+    <div class="container">
+      <p class="section-label">Architecture</p>
+      <h2 class="section-title">How Data Flows</h2>
+      <p class="section-desc">Five stages — from raw JSON events to analytics-ready star schema tables powering real-time KPIs.</p>
+
+      <div class="pipeline" role="img" aria-label="Data pipeline: Source Data to Airflow DAGs to Snowflake RAW to dbt Models to Analytics">
+
+        <!-- Stage 1: Source Data -->
+        <div class="stage">
+          <svg class="stage-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
+          </svg>
+          <div class="stage-name">Source Data</div>
+          <div class="stage-detail">JSON events · CSV orders</div>
+        </div>
+
+        <svg class="arrow" viewBox="0 0 40 24" aria-hidden="true">
+          <path class="arrow-line" d="M0 12 H32 M26 6 L38 12 L26 18" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+
+        <!-- Stage 2: Airflow DAGs -->
+        <div class="stage">
+          <svg class="stage-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 13.5l10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75z" />
+          </svg>
+          <div class="stage-name">Airflow DAGs</div>
+          <div class="stage-detail">Batch · Micro-batch · Transform</div>
+        </div>
+
+        <svg class="arrow" viewBox="0 0 40 24" aria-hidden="true">
+          <path class="arrow-line" d="M0 12 H32 M26 6 L38 12 L26 18" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+
+        <!-- Stage 3: Snowflake RAW -->
+        <div class="stage">
+          <svg class="stage-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M20.25 6.375c0 2.278-3.694 4.125-8.25 4.125S3.75 8.653 3.75 6.375m16.5 0c0-2.278-3.694-4.125-8.25-4.125S3.75 4.097 3.75 6.375m16.5 0v11.25c0 2.278-3.694 4.125-8.25 4.125s-8.25-1.847-8.25-4.125V6.375m16.5 5.625c0 2.278-3.694 4.125-8.25 4.125s-8.25-1.847-8.25-4.125" />
+          </svg>
+          <div class="stage-name">Snowflake RAW</div>
+          <div class="stage-detail">Append-only raw schema</div>
+        </div>
+
+        <svg class="arrow" viewBox="0 0 40 24" aria-hidden="true">
+          <path class="arrow-line" d="M0 12 H32 M26 6 L38 12 L26 18" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+
+        <!-- Stage 4: dbt Models -->
+        <div class="stage">
+          <svg class="stage-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 7.5l-9-5.25L3 7.5m18 0l-9 5.25m9-5.25v9l-9 5.25M3 7.5l9 5.25M3 7.5v9l9 5.25m0-9v9" />
+          </svg>
+          <div class="stage-name">dbt Models</div>
+          <div class="stage-detail">stg_ · fact_ · dim_</div>
+        </div>
+
+        <svg class="arrow" viewBox="0 0 40 24" aria-hidden="true">
+          <path class="arrow-line" d="M0 12 H32 M26 6 L38 12 L26 18" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+
+        <!-- Stage 5: Analytics -->
+        <div class="stage">
+          <svg class="stage-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z" />
+          </svg>
+          <div class="stage-name">Analytics</div>
+          <div class="stage-detail">DAU · Funnel · Revenue</div>
+        </div>
+
+      </div><!-- /.pipeline -->
+    </div>
+  </section>
+
+  <!-- ══ KPI DASHBOARD ═════════════════════════════════════════════════ -->
+  <section id="dashboard">
+    <div class="container">
+      <p class="section-label">Live KPIs</p>
+      <h2 class="section-title">Business Metrics</h2>
+      <p class="section-desc">Polling <code style="color:var(--accent);font-size:0.85em">localhost:8000/kpis</code> every 5 seconds. Start the API to see live data.</p>
+
+      <div class="kpi-grid">
+
+        <!-- DAU Chart -->
+        <div class="chart-card">
+          <div class="chart-title">Daily Active Users</div>
+          <div class="chart-wrap" id="wrap-dau">
+            <div class="skeleton-bars" id="skel-dau">
+              <div class="skeleton-bar" style="height:45%"></div>
+              <div class="skeleton-bar" style="height:70%"></div>
+              <div class="skeleton-bar" style="height:55%"></div>
+              <div class="skeleton-bar" style="height:88%"></div>
+              <div class="skeleton-bar" style="height:65%"></div>
+              <div class="skeleton-bar" style="height:80%"></div>
+              <div class="skeleton-bar" style="height:72%"></div>
+            </div>
+            <canvas id="chart-dau" aria-label="Daily Active Users bar chart, last 7 days" role="img" style="display:none"></canvas>
+            <div class="offline-overlay" id="offline-dau">Start the API to see live data</div>
+            <div class="chart-message" id="msg-dau"></div>
+          </div>
+        </div>
+
+        <!-- Funnel Chart -->
+        <div class="chart-card">
+          <div class="chart-title">Conversion Funnel</div>
+          <div class="chart-wrap" id="wrap-funnel">
+            <div class="skeleton-bars" id="skel-funnel">
+              <div class="skeleton-bar" style="height:90%"></div>
+              <div class="skeleton-bar" style="height:52%"></div>
+              <div class="skeleton-bar" style="height:32%"></div>
+              <div class="skeleton-bar" style="height:28%"></div>
+            </div>
+            <canvas id="chart-funnel" aria-label="Conversion funnel horizontal bar chart: page view, add to cart, checkout, purchase" role="img" style="display:none"></canvas>
+            <div class="offline-overlay" id="offline-funnel">Start the API to see live data</div>
+            <div class="chart-message" id="msg-funnel"></div>
+          </div>
+        </div>
+
+        <!-- Revenue Chart -->
+        <div class="chart-card">
+          <div class="chart-title">Revenue Trend</div>
+          <div class="chart-wrap" id="wrap-revenue">
+            <div class="skeleton-bars" id="skel-revenue">
+              <div class="skeleton-bar" style="height:38%"></div>
+              <div class="skeleton-bar" style="height:60%"></div>
+              <div class="skeleton-bar" style="height:48%"></div>
+              <div class="skeleton-bar" style="height:75%"></div>
+              <div class="skeleton-bar" style="height:55%"></div>
+              <div class="skeleton-bar" style="height:82%"></div>
+              <div class="skeleton-bar" style="height:68%"></div>
+            </div>
+            <canvas id="chart-revenue" aria-label="Revenue trend line chart, last 7 days" role="img" style="display:none"></canvas>
+            <div class="offline-overlay" id="offline-revenue">Start the API to see live data</div>
+            <div class="chart-message" id="msg-revenue"></div>
+          </div>
+        </div>
+
+      </div><!-- /.kpi-grid -->
+    </div>
+  </section>
+
+  <!-- ══ HOW TO RUN ════════════════════════════════════════════════════ -->
+  <section id="run">
+    <div class="container">
+      <p class="section-label">Getting Started</p>
+      <h2 class="section-title">How to Run</h2>
+      <p class="section-desc">Two commands. Charts populate immediately from seed data, then update live every 5 seconds.</p>
+      <pre><span class="comment"># Terminal 1 — start the API</span>
+<span class="cmd">source venv/bin/activate</span>
+<span class="cmd">uvicorn scripts.mock_api:app --reload --host 127.0.0.1 --port 8000</span>
+
+<span class="comment"># Terminal 2 — serve the demo (file:// won't work due to CORS)</span>
+<span class="cmd">python -m http.server 3000</span>
+<span class="cmd">open http://localhost:3000</span></pre>
+    </div>
+  </section>
+
+  <!-- ══ FOOTER ════════════════════════════════════════════════════════ -->
+  <footer>
+    <div class="container">
+      <p>Event Pipeline &mdash; Python &middot; Airflow &middot; dbt &middot; Snowflake &middot; FastAPI</p>
+    </div>
+  </footer>
+
+  <!-- Chart.js via CDN — loaded last so DOM is ready -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+  <script>
+  (function () {
+    'use strict';
+
+    // ── Constants ───────────────────────────────────────────────────────
+    const API_URL       = 'http://localhost:8000/kpis';
+    const POLL_MS       = 5000;
+    const FETCH_TIMEOUT = 4000;
+    const MAX_RETRIES   = 10;
+    const CDN_RETRY_MS  = 500;
+
+    // ── State ────────────────────────────────────────────────────────────
+    let failCount    = 0;
+    let firstSuccess = false;
+    let charts       = {};
+
+    // ── Chart.js CDN guard ───────────────────────────────────────────────
+    function waitForChart(attempts) {
+      if (typeof window.Chart !== 'undefined') {
+        init();
+        return;
+      }
+      if (attempts <= 0) {
+        showCdnError();
+        return;
+      }
+      setTimeout(function () { waitForChart(attempts - 1); }, CDN_RETRY_MS);
+    }
+
+    function showCdnError() {
+      ['dau', 'funnel', 'revenue'].forEach(function (id) {
+        hideSkeleton(id);
+        showMessage(id, 'Charts unavailable — could not load Chart.js');
+      });
+      setPill('offline');
+    }
+
+    // ── Status pill ──────────────────────────────────────────────────────
+    function setPill(state) {
+      var pill = document.getElementById('status-pill');
+      var text = document.getElementById('status-text');
+      if (state === 'live') {
+        pill.className = 'live';
+        text.textContent = 'Live';
+      } else {
+        pill.className = '';
+        text.textContent = state === 'connecting' ? 'Connecting\u2026' : 'Offline';
+      }
+    }
+
+    // ── DOM helpers ──────────────────────────────────────────────────────
+    function hideSkeleton(id) {
+      var el = document.getElementById('skel-' + id);
+      if (el) el.style.display = 'none';
+    }
+    function showCanvas(id) {
+      var el = document.getElementById('chart-' + id);
+      if (el) el.style.display = 'block';
+    }
+    function showMessage(id, msg) {
+      var el = document.getElementById('msg-' + id);
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.add('show');
+    }
+    function hideMessage(id) {
+      var el = document.getElementById('msg-' + id);
+      if (el) el.classList.remove('show');
+    }
+    function setOfflineOverlay(id, visible) {
+      var wrap    = document.getElementById('wrap-' + id);
+      var overlay = document.getElementById('offline-' + id);
+      if (!wrap || !overlay) return;
+      if (visible) {
+        wrap.classList.add('blurred');
+        overlay.classList.add('show');
+      } else {
+        wrap.classList.remove('blurred');
+        overlay.classList.remove('show');
+      }
+    }
+
+    // ── Chart defaults ───────────────────────────────────────────────────
+    var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    var GRID_COLOR  = 'rgba(255,255,255,0.06)';
+    var TICK_COLOR  = '#94A3B8';
+    var TICK_FONT   = { family: 'Inter', size: 11 };
+    var SCALE_OPTS  = {
+      x: { grid: { color: GRID_COLOR }, ticks: { color: TICK_COLOR, font: TICK_FONT } },
+      y: { grid: { color: GRID_COLOR }, ticks: { color: TICK_COLOR, font: TICK_FONT } },
+    };
+
+    function makeBarChart(canvasId, labels, values, color, horizontal) {
+      var ctx = document.getElementById(canvasId).getContext('2d');
+      return new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: labels,
+          datasets: [{ data: values, backgroundColor: color, borderRadius: 4 }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: reducedMotion ? false : { duration: 400 },
+          indexAxis: horizontal ? 'y' : 'x',
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: horizontal ? {
+                afterLabel: function (ctx) {
+                  var data  = ctx.chart.data.datasets[0].data;
+                  var total = data[0] || 1;
+                  return (ctx.parsed.x / total * 100).toFixed(1) + '% of sessions';
+                }
+              } : {},
+            },
+          },
+          scales: SCALE_OPTS,
+        },
+      });
+    }
+
+    function makeLineChart(canvasId, labels, values) {
+      var ctx = document.getElementById(canvasId).getContext('2d');
+      var gradient = ctx.createLinearGradient(0, 0, 0, 200);
+      gradient.addColorStop(0, 'rgba(59,130,246,0.3)');
+      gradient.addColorStop(1, 'rgba(59,130,246,0)');
+      return new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: labels,
+          datasets: [{
+            data: values,
+            borderColor: '#3B82F6',
+            backgroundColor: gradient,
+            fill: true,
+            tension: 0.4,
+            pointRadius: 3,
+            pointBackgroundColor: '#3B82F6',
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: reducedMotion ? false : { duration: 400 },
+          plugins: { legend: { display: false } },
+          scales: SCALE_OPTS,
+        },
+      });
+    }
+
+    // ── Chart init & update ──────────────────────────────────────────────
+    function initCharts(data) {
+      var dauLabels    = data.dau.map(function (d) { return d.date.slice(5); });
+      var dauValues    = data.dau.map(function (d) { return d.users; });
+      var funnelLabels = ['Page View', 'Add to Cart', 'Checkout', 'Purchase'];
+      var funnelValues = [data.funnel.page_view, data.funnel.add_to_cart, data.funnel.checkout, data.funnel.purchase];
+      var revLabels    = data.revenue.map(function (d) { return d.date.slice(5); });
+      var revValues    = data.revenue.map(function (d) { return d.amount; });
+
+      charts.dau     = makeBarChart('chart-dau',     dauLabels,    dauValues,    '#3B82F6', false);
+      charts.funnel  = makeBarChart('chart-funnel',  funnelLabels, funnelValues, '#F59E0B', true);
+      charts.revenue = makeLineChart('chart-revenue', revLabels,   revValues);
+    }
+
+    function updateCharts(data) {
+      charts.dau.data.labels              = data.dau.map(function (d) { return d.date.slice(5); });
+      charts.dau.data.datasets[0].data    = data.dau.map(function (d) { return d.users; });
+      charts.dau.update('none');
+
+      charts.funnel.data.datasets[0].data = [data.funnel.page_view, data.funnel.add_to_cart, data.funnel.checkout, data.funnel.purchase];
+      charts.funnel.update('none');
+
+      charts.revenue.data.labels             = data.revenue.map(function (d) { return d.date.slice(5); });
+      charts.revenue.data.datasets[0].data   = data.revenue.map(function (d) { return d.amount; });
+      charts.revenue.update('none');
+    }
+
+    // ── State helpers ────────────────────────────────────────────────────
+    function isAllZero(data) {
+      return data.dau.every(function (d) { return d.users === 0; }) &&
+             Object.values(data.funnel).every(function (v) { return v === 0; }) &&
+             data.revenue.every(function (d) { return d.amount === 0; });
+    }
+
+    function render(data) {
+      if (isAllZero(data)) {
+        ['dau', 'funnel', 'revenue'].forEach(function (id) {
+          hideSkeleton(id);
+          showMessage(id, 'Waiting for data\u2026 call /events/stream to populate');
+        });
+        return;
+      }
+      ['dau', 'funnel', 'revenue'].forEach(function (id) {
+        hideSkeleton(id);
+        hideMessage(id);
+        showCanvas(id);
+      });
+      if (!firstSuccess) {
+        initCharts(data);
+        firstSuccess = true;
+      } else {
+        updateCharts(data);
+      }
+    }
+
+    function setOffline(offline) {
+      ['dau', 'funnel', 'revenue'].forEach(function (id) { setOfflineOverlay(id, offline); });
+      setPill(offline ? 'offline' : 'live');
+    }
+
+    // ── Polling ──────────────────────────────────────────────────────────
+    function poll() {
+      var controller = new AbortController();
+      var timer = setTimeout(function () { controller.abort(); }, FETCH_TIMEOUT);
+
+      fetch(API_URL, { signal: controller.signal })
+        .then(function (res) { return res.json(); })
+        .then(function (data) {
+          clearTimeout(timer);
+          if (!data.dau || !data.funnel || !data.revenue) throw new Error('bad schema');
+          failCount = 0;
+          setOffline(false);
+          render(data);
+        })
+        .catch(function () {
+          clearTimeout(timer);
+          failCount++;
+          if (failCount >= 3) setOffline(true);
+        });
+    }
+
+    // ── Bootstrap ────────────────────────────────────────────────────────
+    function init() {
+      setPill('connecting');
+      poll();
+      setInterval(poll, POLL_MS);
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+      waitForChart(MAX_RETRIES);
+    });
+
+  })();
+  </script>
+</body>
+</html>
